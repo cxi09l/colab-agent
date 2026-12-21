@@ -121,7 +121,7 @@ The picker includes Qwen 4, Qwen 3.6 Coding, DeepSeek R1, DeepSeek Coder V2 and 
 
 - **Review changes.** Ask mode shows file diffs and shell commands for approval. Workspace reads are automatic. Shell access runs with your permissions.
 - **Resume work.** Search SQLite history by project, summarize a long chat or export it to Markdown or JSON.
-- **Manage compute.** The app checks live Colab sessions before reusing a saved tunnel. Switching models or accelerators can replace the VM and erase temporary files.
+- **Manage compute.** Check eligible GPUs, active Colab sessions and the automatic fallback order with `colab-agent gpus` (or `/gpus`), or select **Auto** (`--gpu AUTO`) to try eligible GPUs in order if Colab returns HTTP 502/503/504. The app checks live Colab sessions before reusing a saved tunnel. Switching models or accelerators can replace the VM and erase temporary files.
 - **Use the terminal.** Run `colab-agent --no-colab` for local Ollama or `colab-agent --help` for commands. Running `colab-agent` without flags defaults to managed Colab.
 
 Read the [user guide](docs/guide.md) for configuration, shortcuts and troubleshooting. Review the [security model](SECURITY.md) before sharing code with a model or enabling automated edits. The managed Ollama gateway uses a public Quick Tunnel with a bearer key. Prefer a private endpoint for sensitive projects.
@@ -132,4 +132,4 @@ Read the [user guide](docs/guide.md) for configuration, shortcuts and troublesho
 
 **Project collaborator** · [@magellanrope-ui](https://github.com/magellanrope-ui)
 
-[Contributions](CONTRIBUTING.md) and reproducible bug reports are welcome. Read the [code of conduct](CODE_OF_CONDUCT.md), [release notes](CHANGELOG.md) and [MIT license](LICENSE).
+[Contributions](CONTRIBUTING.md) and reproducible bug reports are welcome — browse [`good first issue`](https://github.com/lioxiow/colab-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [`help wanted`](https://github.com/lioxiow/colab-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) to pick up a task. Read the [code of conduct](CODE_OF_CONDUCT.md), [release notes](CHANGELOG.md) and [MIT license](LICENSE).
