@@ -85,6 +85,8 @@ Read [SECURITY.md](../SECURITY.md). Review project configuration **before launch
 
 ## Desktop controls
 
+Use Ctrl+K (Command+K on macOS) to focus chat search, or Ctrl+N (Command+N) to start a new chat. Escape closes Options or dismisses model setup when Back is available, returning focus to the control that opened it. Chat shortcuts are inactive in setup, while the app is busy, or while a confirmation dialog is open. Confirmation dialogs start on the cancel or decline action.
+
 Press Enter to send and Shift+Enter to insert a newline. Click the model name to change compute, or the folder to switch projects. Session permissions reset when you change chats or models. Full access requires an explicit selection on startup. A moving progress bar means the server did not report a total.
 
 Use the same Colab CLI profile for authentication and compute. Configure `colab_cli_path` and `wsl_distro` in your personal settings. The background balance check skips project overrides of these two settings. If the balance is unavailable, check `colab usage` from the intended profile and click the counter to refresh.
