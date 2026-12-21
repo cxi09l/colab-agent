@@ -50,7 +50,7 @@ The installer sets up `uv`, provisions Python 3.12 automatically, installs the d
   python scripts/build_exe.py --check
   ```
 
-  A ready-to-enable GitHub Actions workflow template is provided in `scripts/build-windows-exe.workflow.yml` (move it into `.github/workflows/build-windows-exe.yml` to build `ColabAgent-windows-x64.exe` automatically on releases and manual dispatch).
+  The `Build Windows Executable` GitHub Actions workflow (`.github/workflows/build-windows-exe.yml`) also builds `ColabAgent-windows-x64.exe` automatically on releases and manual dispatch.
 
 ### Manual installation
 
