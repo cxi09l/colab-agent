@@ -63,9 +63,13 @@
     <button id="local" data-icon="computer"><span>This computer<small>Local Ollama</small></span><i></i></button>
     <button id="google" data-icon="cloud"><span>Google Colab<small>Remote runtime</small></span><i></i></button>
    </div>
-   <div id="accelerator"><label for="gpu">Accelerator</label><select id="gpu">
-   <option value="T4">NVIDIA Tesla T4</option><option value="L4">NVIDIA L4</option><option value="A100">NVIDIA A100</option><option value="H100">NVIDIA H100</option><option value="G4">G4</option><option value="CPU">CPU only</option>
-   </select></div>
+   <div id="accelerator">
+    <div class="accelerator-row"><label for="gpu">Accelerator</label><button id="refreshGpus" type="button">Refresh eligibility</button></div>
+    <select id="gpu">
+     <option value="T4">NVIDIA Tesla T4</option><option value="L4">NVIDIA L4</option><option value="A100">NVIDIA A100</option><option value="H100">NVIDIA H100</option><option value="G4">G4</option><option value="CPU">CPU only</option>
+    </select>
+    <small id="gpuStatus" aria-live="polite" hidden></small>
+   </div>
    <div class="model-row"><label for="catalog">Model</label><button id="hub">Paste a Hugging Face link</button></div>
    <select id="catalog"></select>
    <small id="modelHint" aria-live="polite" hidden></small>

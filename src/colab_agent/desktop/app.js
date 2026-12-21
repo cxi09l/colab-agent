@@ -29,10 +29,41 @@ function el(tag,text,cls){
 }
 let state=null,source='local',busy='init',api,started=Date.now(),percent=null,latest=null,card=null;
 let noticeTimer,finishTimer,closeAfter=false,searchTimer;
-let lastBalance=null;
+let lastBalance=null,gpuEligibility=null;
+const gpuBaseLabels=new Map([...$('gpu').options].map(o=>[o.value,o.textContent]));
+function renderGpuStatus(){
+ const select=$('gpu'),status=$('gpuStatus');
+ const eligible=new Set(gpuEligibility?.eligible||[]);
+ const ineligible=new Set(gpuEligibility?.ineligible||[]);
+ for(const option of select.options){
+   const base=gpuBaseLabels.get(option.value)||option.value;
+   if(option.value==='CPU'){option.textContent=base;continue}
+   const notes=[];
+   if(ineligible.has(option.value))notes.push('not eligible on this account');
+   else if(eligible.has(option.value))notes.push('eligible');
+   option.textContent=notes.length?base+' · '+notes.join(' · '):base;
+ }
+ if(!gpuEligibility){
+   status.hidden=true;
+   status.textContent='';
+   status.classList.remove('warning');
+   return;
+ }
+ const parts=[];
+ if(gpuEligibility.eligible.length)parts.push('Account eligible: '+gpuEligibility.eligible.join(', '));
+ if(gpuEligibility.ineligible.length)parts.push('Not eligible: '+gpuEligibility.ineligible.join(', '));
+ const selected=select.value;
+ const isIneligible=ineligible.has(selected);
+ if(isIneligible)parts.unshift(selected+' is not eligible on your current Google Colab account.');
+ else if(parts.length)parts.push('Live capacity is confirmed when allocating.');
+ status.textContent=parts.join(' · ');
+ status.classList.toggle('warning',isIneligible);
+ status.hidden=!parts.length;
+}
 function showBalance(units){
  const button=$('balance');
  button.disabled=false;
+ $('refreshGpus').disabled=!!busy;
  button.classList.toggle('stale',units===null);
  if(units!==null){
    const number=units.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -46,10 +77,11 @@ function showBalance(units){
 function refreshBalance(){
  if(api&&state&&!$('balance').disabled){
    $('balance').disabled=true;
+   $('refreshGpus').disabled=true;
    api.send('balance',{}).catch(()=>showBalance(null));
  }
 }
-$('balance').onclick=refreshBalance;
+$('balance').onclick=$('refreshGpus').onclick=refreshBalance;
 setInterval(refreshBalance,120000);
 function notify(text,error=false){
  clearTimeout(noticeTimer);
@@ -61,9 +93,10 @@ function notify(text,error=false){
 $('notice').lastElementChild.onclick=()=>$('notice').hidden=true;
 function controls(){
  const wait=!!busy;
- for(const id of ['local','google','gpu','catalog','hub','address','start','back','mode','settings','model','runtime','workspace','new','stop','extra','send','query']){
+ for(const id of ['local','google','gpu','refreshGpus','catalog','hub','address','start','back','mode','settings','model','runtime','workspace','new','stop','extra','send','query']){
    $(id).disabled=wait;
  }
+ if($('balance').disabled)$('refreshGpus').disabled=true;
  $('history').inert=wait;
  $('send').disabled=wait||!$('prompt').value.trim();
  $('cancel').hidden=!['chat','compact','configure'].includes(busy);
@@ -169,6 +202,7 @@ function sourceSelect(value){
    $(key).setAttribute('aria-pressed',String(key===source));
  }
  $('accelerator').hidden=!cloud;
+ renderGpuStatus();
  modelHint();
 }
 function settings(){
@@ -185,7 +219,8 @@ $('catalog').onchange=()=>{
  $('custom').hidden=!!$('catalog').value;
  if(!$('custom').hidden)$('address').focus();
 };
-$('gpu').onchange=$('address').oninput=modelHint;
+$('gpu').onchange=()=>{renderGpuStatus();modelHint()};
+$('address').oninput=modelHint;
 $('hub').onclick=()=>{
  $('catalog').value='';$('catalog').onchange();$('address').select();
 };
@@ -346,8 +381,9 @@ function closing(){
 }
 function eventReceived(e){
  switch(e.kind){
- case 'balanceLoading':$('balance').disabled=true;break;
+ case 'balanceLoading':$('balance').disabled=true;$('refreshGpus').disabled=true;break;
  case 'balance':showBalance(e.units);break;
+ case 'gpuEligibility':gpuEligibility=e;renderGpuStatus();break;
  case 'progress':progress(e.label,e.percent);break;
  case 'state':render(e);break;
  case 'done':

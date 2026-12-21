@@ -240,6 +240,9 @@ async def lifecycle(action: str, manager: RuntimeManager) -> None:
     if action == "status":
         await commands.status(console(), manager)
         return
+    if action == "gpus":
+        await commands.gpus(console(), manager)
+        return
     if not manager.cfg.managed:
         raise ValueError("Disable --endpoint and --no-colab to manage a VM")
     if action == "stop":
@@ -260,6 +263,12 @@ def manage(ctx: typer.Context, action: str) -> None:
 def status(ctx: typer.Context) -> None:
     """Show the current endpoint, GPU and database."""
     manage(ctx, "status")
+
+
+@app.command()
+def gpus(ctx: typer.Context) -> None:
+    """Show Colab account GPU eligibility and compute-unit balance."""
+    manage(ctx, "gpus")
 
 
 @app.command()

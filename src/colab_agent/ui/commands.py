@@ -24,6 +24,7 @@ COMMANDS = {
     "/model": "<name> Change model",
     "/profile": "<ollama|llamacpp|custom> Change server",
     "/gpu": "<T4|L4|A100|CPU> Select hardware",
+    "/gpus": "Show Colab GPU eligibility and balance",
     "/mode": "<ask|auto-edits|yolo> Permissions",
     "/compact": "Summarize old turns",
     "/restart": "Replace managed VM",
@@ -66,6 +67,31 @@ async def status(console: Console, manager: RuntimeManager) -> None:
         )
     else:
         console.print(f"Stopped · {cfg.colab.gpu} · {cfg.server.profile} · {cfg.server.model}")
+
+
+async def gpus(console: Console, manager: RuntimeManager) -> None:
+    usage = await manager.adapter.account_usage()
+    if usage is None:
+        console.print("Colab GPU eligibility is unavailable for this adapter.")
+        return
+    parts = [f"Balance · {usage.balance:.2f} compute units"]
+    if usage.consumption_rate_hourly is not None:
+        parts.append(f"Rate · {usage.consumption_rate_hourly:.2f}/hr")
+    if usage.assignments_count is not None:
+        parts.append(f"Active assignments · {usage.assignments_count}")
+    console.print(" · ".join(parts))
+    if usage.eligible_gpus is not None:
+        eligible = ", ".join(usage.eligible_gpus) if usage.eligible_gpus else "none"
+        console.print(f"Eligible GPUs · {eligible}")
+    else:
+        console.print("Eligible GPUs · unavailable from CLI output")
+    if usage.ineligible_gpus:
+        console.print(f"Ineligible GPUs · {', '.join(usage.ineligible_gpus)}")
+    console.print(
+        "Eligibility reflects your Google Colab account and region; "
+        "live capacity is only confirmed when allocating.",
+        style="dim",
+    )
 
 
 async def select(console: Console, repo: Repository) -> str:
@@ -150,6 +176,8 @@ async def route(line: str, agent: AgentLoop, console: Console) -> bool:
         console.print("History compacted" if await agent.compact(True) else "Nothing to compact")
     elif cmd == "/status":
         await status(console, manager)
+    elif cmd == "/gpus":
+        await gpus(console, manager)
     elif cmd in ("/restart", "/stop"):
         if not cfg.managed:
             raise ValueError("This endpoint is externally managed")

@@ -22,8 +22,8 @@ header{height:45px;padding:0 6px 0 10px;font-weight:600;font-size:16px;margin-bo
 #balance [data-icon=refresh] svg{width:13px;height:13px}
 #balance:disabled [data-icon=refresh] svg{animation:rotate 1.2s linear infinite}
 @keyframes rotate{to{transform:rotate(360deg)}}
-#balance.stale,#modelHint.warning{color:#f3be80}
-#modelHint{margin:8px 2px}
+#balance.stale,#modelHint.warning,#gpuStatus.warning{color:#f3be80}
+#modelHint,#gpuStatus{margin:8px 2px}
 #runtime{flex-shrink:0}
 @media(max-width:940px){#top{padding:0 12px;gap:4px}#balance{padding:6px}#balance [data-icon=refresh]{display:none}}
 .nav,.search,#history button,#menu button{width:100%;text-align:left;justify-content:flex-start;min-height:38px;color:#dcdee5}
@@ -92,9 +92,9 @@ textarea{width:100%;resize:none;padding:2px 4px;max-height:200px;font-size:15px;
 .chosen i{border:4px solid var(--accent)}
 small{display:block;font-weight:400;font-size:12px;margin-top:3px}
 .form label{font-size:13px;display:block;margin:18px 0 7px;font-weight:600}
-.model-row{display:flex;align-items:baseline;justify-content:space-between}
-#hub{font-size:13px;color:var(--accent);padding:3px 4px}
-#hub:hover{text-decoration:underline;background:none}
+.model-row,.accelerator-row{display:flex;align-items:baseline;justify-content:space-between}
+#hub,#refreshGpus{font-size:13px;color:var(--accent);padding:3px 4px}
+#hub:hover,#refreshGpus:hover{text-decoration:underline;background:none}
 #composer{min-width:0}
 #loading{flex:none}
 .form select,.form input,dialog input{width:100%;padding:12px 14px;border:1px solid #41424b;border-radius:10px;background:var(--surface)}

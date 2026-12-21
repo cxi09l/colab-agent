@@ -98,12 +98,22 @@ class Bridge:
                 active.wsl_distro,
             ):
                 raise ValueError("Project-specific Colab settings")
-            units = await ColabCLI(personal).balance()
+            usage = await ColabCLI(personal).account_usage()
         except (RuntimeError, ValueError, OSError):
             # Never display raw CLI errors here: they can contain an OAuth URL.
             self._out.put({"kind": "balance", "units": None})
         else:
-            self._out.put({"kind": "balance", "units": units})
+            self._out.put({"kind": "balance", "units": usage.balance})
+            if usage.eligible_gpus is not None or usage.ineligible_gpus is not None:
+                self._out.put(
+                    {
+                        "kind": "gpuEligibility",
+                        "eligible": list(usage.eligible_gpus or ()),
+                        "ineligible": list(usage.ineligible_gpus or ()),
+                        "rate": usage.consumption_rate_hourly,
+                        "assignments": usage.assignments_count,
+                    }
+                )
 
     def _refresh_balance(self) -> None:
         if self._balance_task is None or self._balance_task.done():

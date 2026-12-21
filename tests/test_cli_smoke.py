@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from colab_agent.cli import app
 from colab_agent.config import load_config
-from colab_agent.runtime.base import AvailabilityStatus
+from colab_agent.runtime.base import AccountUsage, AvailabilityStatus
 from colab_agent.runtime.colab_cli import ColabCLI
 from colab_agent.storage.db import connect
 from colab_agent.storage.repository import Repository
@@ -24,9 +24,32 @@ def test_commands(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         ColabCLI, "check_available", AsyncMock(return_value=AvailabilityStatus(False, "offline"))
     )
-    for args in [["--help"], ["doctor"], ["init"], ["sessions"], ["status"], ["search", "missing"]]:
+    monkeypatch.setattr(
+        ColabCLI,
+        "account_usage",
+        AsyncMock(
+            return_value=AccountUsage(
+                balance=50.0,
+                consumption_rate_hourly=0.0,
+                assignments_count=0,
+                eligible_gpus=("L4", "T4"),
+                ineligible_gpus=("H100",),
+            )
+        ),
+    )
+    for args in [
+        ["--help"],
+        ["doctor"],
+        ["init"],
+        ["sessions"],
+        ["status"],
+        ["gpus"],
+        ["search", "missing"],
+    ]:
         result = runner.invoke(app, args)
         assert result.exit_code == 0, (result.exception, result.output)
+    gpus_out = runner.invoke(app, ["gpus"]).output
+    assert "L4, T4" in gpus_out and "H100" in gpus_out
     assert runner.invoke(app, ["init"]).exit_code != 0
     assert runner.invoke(app, ["--mode", "invalid", "status"]).exit_code == 2
 

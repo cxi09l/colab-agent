@@ -1,14 +1,16 @@
 import asyncio
+import json
 import re
 import shlex
 import shutil
 import sys
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 from ..config import Colab
 from ..constants import PROCESS_FLAGS
-from .base import AvailabilityStatus, ColabAdapter, ExecResult, RuntimeInfo
+from .base import AccountUsage, AvailabilityStatus, ColabAdapter, ExecResult, RuntimeInfo
 
 INSTALL = "Run 'uv tool install google-colab-cli', then 'colab sessions' and complete OAuth."
 WSL = (
@@ -92,6 +94,77 @@ def parse_balance(output: str) -> float:
     return float(match[1].replace(",", "."))
 
 
+def _normalize_gpu_list(raw: Any) -> tuple[str, ...] | None:
+    if not isinstance(raw, list):
+        return None
+    seen: list[str] = []
+    for item in raw:
+        if isinstance(item, str):
+            name = item.strip().upper()
+            if name and name not in seen:
+                seen.append(name)
+    return tuple(seen)
+
+
+def parse_ccu_info(stderr: str) -> dict[str, Any] | None:
+    """Extract the `/tun/m/ccu-info` JSON payload from `colab --logtostderr usage` logs."""
+    if not stderr:
+        return None
+    decoder = json.JSONDecoder()
+    best: dict[str, Any] | None = None
+    index = 0
+    while (pos := stderr.find("{", index)) != -1:
+        try:
+            payload, end = decoder.raw_decode(stderr, pos)
+        except json.JSONDecodeError:
+            index = pos + 1
+            continue
+        index = end
+        if isinstance(payload, dict) and (
+            "eligibleGpus" in payload or "ineligibleGpus" in payload or "currentBalance" in payload
+        ):
+            best = payload
+    return best
+
+
+def parse_usage(stdout: str, stderr: str = "") -> AccountUsage:
+    ccu = parse_ccu_info(stderr) or {}
+    try:
+        balance = parse_balance(stdout)
+    except ValueError:
+        raw_balance = ccu.get("currentBalance")
+        if isinstance(raw_balance, (int, float)) and not isinstance(raw_balance, bool):
+            balance = float(raw_balance)
+        else:
+            raise
+
+    rate: float | None = None
+    raw_rate = ccu.get("consumptionRateHourly")
+    if isinstance(raw_rate, (int, float)) and not isinstance(raw_rate, bool):
+        rate = float(raw_rate)
+    else:
+        rate_match = re.search(r"Usage rate:\s*(-?\d+(?:[.,]\d+)?)/hr\b", stdout, re.IGNORECASE)
+        if rate_match:
+            rate = float(rate_match[1].replace(",", "."))
+
+    assignments: int | None = None
+    raw_assignments = ccu.get("assignmentsCount")
+    if isinstance(raw_assignments, int) and not isinstance(raw_assignments, bool):
+        assignments = raw_assignments
+    else:
+        assign_match = re.search(r"Active assignments:\s*(\d+)\b", stdout, re.IGNORECASE)
+        if assign_match:
+            assignments = int(assign_match[1])
+
+    return AccountUsage(
+        balance=balance,
+        consumption_rate_hourly=rate,
+        assignments_count=assignments,
+        eligible_gpus=_normalize_gpu_list(ccu.get("eligibleGpus")),
+        ineligible_gpus=_normalize_gpu_list(ccu.get("ineligibleGpus")),
+    )
+
+
 class ColabCLI(ColabAdapter):
     def __init__(self, cfg: Colab):
         self.binary = cfg.colab_cli_path
@@ -148,6 +221,13 @@ class ColabCLI(ColabAdapter):
     async def balance(self) -> float:
         result = await run(self.command("usage"), timeout=30)
         return parse_balance(result.checked())
+
+    async def account_usage(self) -> AccountUsage:
+        result = await run(self.command("--logtostderr", "usage"), timeout=30)
+        if result.returncode:
+            fallback = await run(self.command("usage"), timeout=30)
+            return parse_usage(fallback.checked(), fallback.stderr)
+        return parse_usage(result.checked(), result.stderr)
 
     async def create_runtime(self, gpu: str) -> RuntimeInfo:
         name = "ca-" + uuid.uuid4().hex[:12]

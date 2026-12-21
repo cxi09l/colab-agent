@@ -27,6 +27,15 @@ class ExecResult:
 
 
 @dataclass(frozen=True)
+class AccountUsage:
+    balance: float
+    consumption_rate_hourly: float | None = None
+    assignments_count: int | None = None
+    eligible_gpus: tuple[str, ...] | None = None
+    ineligible_gpus: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
 class RuntimeState:
     url: str
     gpu: str
@@ -39,6 +48,9 @@ class ColabAdapter(ABC):
     async def check_available(self) -> AvailabilityStatus: ...
     @abstractmethod
     async def list_runtimes(self) -> list[RuntimeInfo]: ...
+    async def account_usage(self) -> AccountUsage | None:
+        return None
+
     @abstractmethod
     async def create_runtime(self, gpu: str) -> RuntimeInfo: ...
     @abstractmethod

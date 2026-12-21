@@ -12,8 +12,14 @@ from colab_agent.config import Config
 from colab_agent.desktop.app import Bridge, document
 from colab_agent.desktop.engine import Display, Engine, Event
 from colab_agent.desktop.models import model_name, prepare_local, validate_hub
-from colab_agent.runtime.base import ExecResult, RuntimeInfo
-from colab_agent.runtime.colab_cli import ColabCLI, parse_balance, run
+from colab_agent.runtime.base import AccountUsage, ExecResult, RuntimeInfo
+from colab_agent.runtime.colab_cli import (
+    ColabCLI,
+    parse_balance,
+    parse_ccu_info,
+    parse_usage,
+    run,
+)
 from colab_agent.runtime.manager import RuntimeManager
 from colab_agent.storage.repository import Repository
 
@@ -53,7 +59,14 @@ def test_invalid_input(value: str) -> None:
 def test_assets() -> None:
     html = document()
     assert "pywebviewready" in html and "/*script*/" not in html and "/*style*/" not in html
-    for item in ('id="balance"', "qwen4:35b-a3b", "deepseek-v4-pro:cloud", "deepseek-r1:8b"):
+    for item in (
+        'id="balance"',
+        'id="gpuStatus"',
+        'id="refreshGpus"',
+        "qwen4:35b-a3b",
+        "deepseek-v4-pro:cloud",
+        "deepseek-r1:8b",
+    ):
         assert item in html
 
 
@@ -72,6 +85,52 @@ async def test_balance_readonly(windows: bool, monkeypatch: pytest.MonkeyPatch) 
         parse_balance("Usage rate: 0.00/hr")
 
 
+async def test_account_usage_and_eligibility(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli = ColabCLI(Config().colab)
+    cli.windows = False
+    stdout = "Current balance: 385.74 compute units\nUsage rate: 0.00/hr\nActive assignments: 0"
+    stderr = (
+        "2026-12-21 - DEBUG - Response Body: )]}'\n"
+        '{"currentBalance":385.7425,"consumptionRateHourly":0,"assignmentsCount":0,'
+        '"eligibleGpus":["G4","A100","L4","T4"],"ineligibleGpus":["H100"]}\n'
+    )
+    command = AsyncMock(return_value=ExecResult(stdout, stderr, 0))
+    monkeypatch.setattr("colab_agent.runtime.colab_cli.run", command)
+    usage = await cli.account_usage()
+    command.assert_awaited_once_with(cli.command("--logtostderr", "usage"), timeout=30)
+    assert usage == AccountUsage(
+        balance=385.74,
+        consumption_rate_hourly=0.0,
+        assignments_count=0,
+        eligible_gpus=("G4", "A100", "L4", "T4"),
+        ineligible_gpus=("H100",),
+    )
+    assert parse_ccu_info("no json here") is None
+    assert parse_usage("Current balance: 12,5 compute units\nUsage rate: 1,5/hr").balance == 12.5
+
+
+async def test_account_usage_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli = ColabCLI(Config().colab)
+    cli.windows = False
+    stdout = "Current balance: 42.00 compute units\nUsage rate: 2.50/hr\nActive assignments: 1"
+    command = AsyncMock(
+        side_effect=[
+            ExecResult("", "No such option: --logtostderr", 2),
+            ExecResult(stdout, "", 0),
+        ]
+    )
+    monkeypatch.setattr("colab_agent.runtime.colab_cli.run", command)
+    usage = await cli.account_usage()
+    assert usage == AccountUsage(
+        balance=42.0,
+        consumption_rate_hourly=2.5,
+        assignments_count=1,
+        eligible_gpus=None,
+        ineligible_gpus=None,
+    )
+    assert command.await_count == 2
+
+
 async def test_balance_unavailable(
     workspace: Path, repo: Repository, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -81,7 +140,7 @@ async def test_balance_unavailable(
         bridge._engine = Engine(workspace, cfg, repo, Display(lambda e: None), "google")
         monkeypatch.setattr("colab_agent.desktop.app.load_config", lambda _: Config())
         command = AsyncMock(side_effect=RuntimeError("private OAuth URL"))
-        monkeypatch.setattr(ColabCLI, "balance", command)
+        monkeypatch.setattr(ColabCLI, "account_usage", command)
         await bridge._read_balance()
         failed = [{"kind": "balanceLoading"}, {"kind": "balance", "units": None}]
         assert bridge.poll() == failed
@@ -89,6 +148,43 @@ async def test_balance_unavailable(
         await bridge._read_balance()
         assert bridge.poll() == failed
         command.assert_awaited_once()
+    finally:
+        bridge._loop.close()
+
+
+async def test_balance_emits_gpu_eligibility(
+    workspace: Path, repo: Repository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge = Bridge("google")
+    try:
+        cfg = Config()
+        bridge._engine = Engine(workspace, cfg, repo, Display(lambda e: None), "google")
+        monkeypatch.setattr("colab_agent.desktop.app.load_config", lambda _: Config())
+        monkeypatch.setattr(
+            ColabCLI,
+            "account_usage",
+            AsyncMock(
+                return_value=AccountUsage(
+                    balance=99.5,
+                    consumption_rate_hourly=1.2,
+                    assignments_count=1,
+                    eligible_gpus=("A100", "L4", "T4"),
+                    ineligible_gpus=("H100",),
+                )
+            ),
+        )
+        await bridge._read_balance()
+        assert bridge.poll() == [
+            {"kind": "balanceLoading"},
+            {"kind": "balance", "units": 99.5},
+            {
+                "kind": "gpuEligibility",
+                "eligible": ["A100", "L4", "T4"],
+                "ineligible": ["H100"],
+                "rate": 1.2,
+                "assignments": 1,
+            },
+        ]
     finally:
         bridge._loop.close()
 
