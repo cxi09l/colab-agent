@@ -63,6 +63,8 @@ def test_assets() -> None:
         'id="balance"',
         'id="gpuStatus"',
         'id="refreshGpus"',
+        'value="AUTO"',
+        "Try Auto",
         "qwen4:35b-a3b",
         "deepseek-v4-pro:cloud",
         "deepseek-r1:8b",
@@ -173,6 +175,11 @@ async def test_balance_emits_gpu_eligibility(
                 )
             ),
         )
+        monkeypatch.setattr(
+            ColabCLI,
+            "list_runtimes",
+            AsyncMock(return_value=[RuntimeInfo("ca-123", "L4")]),
+        )
         await bridge._read_balance()
         assert bridge.poll() == [
             {"kind": "balanceLoading"},
@@ -183,10 +190,24 @@ async def test_balance_emits_gpu_eligibility(
                 "ineligible": ["H100"],
                 "rate": 1.2,
                 "assignments": 1,
+                "sessions": [{"id": "ca-123", "gpu": "L4"}],
             },
         ]
     finally:
         bridge._loop.close()
+
+
+async def test_engine_snapshot_includes_recent_unavailable(
+    workspace: Path, repo: Repository
+) -> None:
+    events: list[Event] = []
+    engine = Engine(workspace, Config(), repo, Display(events.append), "google")
+    engine.gpu_tracker.mark_unavailable("A100", 503)
+    engine.snapshot()
+    state = events[-1]
+    assert state["kind"] == "state"
+    assert state["unavailable"]["A100"]["status"] == 503
+    assert state["fallbackGpus"] == []
 
 
 @pytest.mark.parametrize(

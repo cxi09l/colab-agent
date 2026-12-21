@@ -32,6 +32,8 @@ To allocate a VM and install the model automatically, run `colab-agent`. Try `Ex
 
 ```sh
 colab-agent --gpu T4 start
+colab-agent --gpu AUTO start
+colab-agent gpus
 colab-agent -c
 colab-agent sessions
 colab-agent --resume SESSION_ID
@@ -51,7 +53,7 @@ See [config.example.toml](../config.example.toml). Precedence from highest to lo
 | Section | Settings and defaults |
 |---|---|
 | root | endpoint empty, no_colab false. External mode disables VM tools. |
-| colab | adapter colab-cli, gpu T4, keep_alive_on_exit true, health_timeout_s 180, wsl_distro automatic, colab_cli_path colab |
+| colab | adapter colab-cli, gpu T4 (or AUTO / L4 / A100 / H100 / G4 / CPU), fallback_gpus empty list, keep_alive_on_exit true, health_timeout_s 180, wsl_distro automatic, colab_cli_path colab |
 | server | profile ollama, model qwen2.5-coder:7b, port 11434, context_window 32768, tunnel trycloudflare, api_key colab-local |
 | server (custom) | custom_script local Python or Bash file takes precedence over custom_command, custom_health_path /health. Start a foreground HTTP server using PORT, MODEL and API_KEY. |
 | agent | approval_mode ask, max_steps 25, max_output_chars 16000, shell_timeout_s 60, colab_exec_timeout_s 180, temperature 0.2, compact_threshold 0.8 |
@@ -66,8 +68,8 @@ The llamacpp profile expects an HTTPS GGUF download URL or an absolute path on t
 | /help, /clear, /exit | Help, clear scrollback view, quit |
 | /sessions, /resume [id], /new | Browse, switch, start fresh |
 | /search query, /export [md or json] [path] | Search all history or save this session |
-| /status, /restart, /stop | Inspect or control the VM |
-| /model name, /profile name, /gpu type | Change live settings, potentially replacing the VM |
+| /status, /gpus, /restart, /stop | Inspect VM, GPU eligibility/sessions, or control the VM |
+| /model name, /profile name, /gpu type | Change live settings (`AUTO` tries eligible GPUs in order), potentially replacing the VM |
 | /compact, /mode name | Summarize history or change approval mode |
 
 ## Safety and troubleshooting

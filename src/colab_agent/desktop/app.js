@@ -31,33 +31,80 @@ let state=null,source='local',busy='init',api,started=Date.now(),percent=null,la
 let noticeTimer,finishTimer,closeAfter=false,searchTimer;
 let lastBalance=null,gpuEligibility=null;
 const gpuBaseLabels=new Map([...$('gpu').options].map(o=>[o.value,o.textContent]));
+function canonicalGpu(label){
+ const u=String(label||'').trim().toUpperCase();
+ for(const code of ['H100','A100','L4','T4','G4']){
+   if(new RegExp('(^|[^A-Z0-9])'+code+'($|[^A-Z0-9])').test(u))return code;
+ }
+ return u.includes('CPU')||u==='NONE'?'CPU':u;
+}
+function formatAge(ageS){
+ if(ageS<60)return 'just now';
+ if(ageS<3600)return Math.floor(ageS/60)+'m ago';
+ return Math.floor(ageS/3600)+'h ago';
+}
+function estimateSizeGb(model){
+ const known=sizes.get(model);
+ if(known!==undefined)return known;
+ const lower=String(model||'').trim().toLowerCase();
+ const match=lower.match(/(?:^|[:/._-])(\d+(?:\.\d+)?)b(?=$|[:/._-])/);
+ if(!match)return undefined;
+ const params=Number(match[1]);
+ return /bf16|fp16|f16/.test(lower)?params*2.1:params*0.62;
+}
+function autoOrderForUi(){
+ const custom=state?.fallbackGpus?.length?state.fallbackGpus:null;
+ const size=estimateSizeGb(selectedModel());
+ const base=custom?[...custom]:(size>=35?['H100','A100','G4','L4','T4']:size>=18?['A100','L4','G4','H100','T4']:['L4','T4','A100','G4','H100']);
+ const eligibleList=gpuEligibility?.eligible;
+ let list=base;
+ if(Array.isArray(eligibleList)){
+   const allowed=new Set(eligibleList.map(canonicalGpu));
+   const filtered=base.filter(g=>allowed.has(g)||(g==='CPU'&&custom?.includes('CPU')));
+   list=filtered.length?filtered:(eligibleList.length?[...new Set(eligibleList.map(canonicalGpu))]:['CPU']);
+ }
+ const unavailable=state?.unavailable||{};
+ const fresh=list.filter(g=>!unavailable[g]);
+ const demoted=list.filter(g=>unavailable[g]).sort((a,b)=>unavailable[b].age_s-unavailable[a].age_s);
+ return [...fresh,...demoted];
+}
 function renderGpuStatus(){
  const select=$('gpu'),status=$('gpuStatus');
- const eligible=new Set(gpuEligibility?.eligible||[]);
- const ineligible=new Set(gpuEligibility?.ineligible||[]);
+ const eligible=new Set((gpuEligibility?.eligible||[]).map(canonicalGpu));
+ const ineligible=new Set((gpuEligibility?.ineligible||[]).map(canonicalGpu));
+ const sessions=Array.isArray(gpuEligibility?.sessions)?gpuEligibility.sessions:[];
+ const activeGpus=new Set(sessions.map(s=>canonicalGpu(s.gpu)));
+ const unavailable=state?.unavailable||{};
  for(const option of select.options){
    const base=gpuBaseLabels.get(option.value)||option.value;
-   if(option.value==='CPU'){option.textContent=base;continue}
+   if(option.value==='AUTO'||option.value==='CPU'){option.textContent=base;continue}
    const notes=[];
+   if(activeGpus.has(option.value))notes.push('active on Colab');
+   if(unavailable[option.value])notes.push('unavailable '+formatAge(unavailable[option.value].age_s));
    if(ineligible.has(option.value))notes.push('not eligible on this account');
-   else if(eligible.has(option.value))notes.push('eligible');
+   else if(eligible.has(option.value)&&!unavailable[option.value])notes.push('eligible');
    option.textContent=notes.length?base+' · '+notes.join(' · '):base;
  }
- if(!gpuEligibility){
-   status.hidden=true;
-   status.textContent='';
-   status.classList.remove('warning');
-   return;
- }
  const parts=[];
- if(gpuEligibility.eligible.length)parts.push('Account eligible: '+gpuEligibility.eligible.join(', '));
- if(gpuEligibility.ineligible.length)parts.push('Not eligible: '+gpuEligibility.ineligible.join(', '));
  const selected=select.value;
  const isIneligible=ineligible.has(selected);
- if(isIneligible)parts.unshift(selected+' is not eligible on your current Google Colab account.');
- else if(parts.length)parts.push('Live capacity is confirmed when allocating.');
+ const recentFailure=unavailable[selected];
+ if(selected==='AUTO'){
+   parts.push('Auto fallback order: '+autoOrderForUi().join(' → '));
+ }else if(isIneligible){
+   parts.push(selected+' is not eligible on your current Google Colab account.');
+ }else if(recentFailure){
+   parts.push(selected+' returned HTTP '+recentFailure.status+' ('+formatAge(recentFailure.age_s)+'). Try Auto or another GPU.');
+ }
+ if(sessions.length){
+   const list=sessions.map(s=>s.gpu).join(', ');
+   parts.push('Active on Colab: '+sessions.length+(sessions.length===1?' session':' sessions')+' ('+list+')');
+ }
+ if(gpuEligibility?.eligible?.length)parts.push('Eligible: '+gpuEligibility.eligible.join(', '));
+ if(gpuEligibility?.ineligible?.length)parts.push('Not eligible: '+gpuEligibility.ineligible.join(', '));
+ if(gpuEligibility&&!isIneligible&&!recentFailure&&selected!=='AUTO')parts.push('Live capacity is confirmed when allocating.');
  status.textContent=parts.join(' · ');
- status.classList.toggle('warning',isIneligible);
+ status.classList.toggle('warning',isIneligible||Boolean(recentFailure));
  status.hidden=!parts.length;
 }
 function showBalance(units){
@@ -215,12 +262,13 @@ function settings(){
 }
 $('local').onclick=()=>sourceSelect('local');$('google').onclick=()=>sourceSelect('google');
 $('catalog').onchange=()=>{
+ renderGpuStatus();
  modelHint();
  $('custom').hidden=!!$('catalog').value;
  if(!$('custom').hidden)$('address').focus();
 };
 $('gpu').onchange=()=>{renderGpuStatus();modelHint()};
-$('address').oninput=modelHint;
+$('address').oninput=()=>{renderGpuStatus();modelHint()};
 $('hub').onclick=()=>{
  $('catalog').value='';$('catalog').onchange();$('address').select();
 };
@@ -244,24 +292,44 @@ $('start').onclick=()=>{
  else apply();
 };
 function allocationHelp(info,action){
- const {gpu,status}=info;
+ const {gpu,status,tried}=info;
  if(action!=='configure'){
    settings();
    sourceSelect('google');
    $('gpu').value=gpu;
  }
- const selectGpu=value=>{
+ const selectGpu=(value,autoStart=false)=>{
    $('gpu').value=value;
+   renderGpuStatus();
    modelHint();
    $('gpu').focus();
-   $('info').textContent=value+' selected. Check the memory requirements. Click Start to allocate this runtime and use Colab units.';
+   $('info').textContent=value==='AUTO'
+     ?'Auto mode selected. Click Start to try eligible GPUs in order.'
+     :value+' selected. Check the memory requirements. Click Start to allocate this runtime and use Colab units.';
+   if(autoStart)$('start').click();
  };
- const alternatives=['L4','T4','A100'].filter(name=>name!==gpu).slice(0,2);
+ if(gpu==='AUTO'){
+   const attempts=Array.isArray(tried)&&tried.length?tried.map(t=>t.gpu+' (HTTP '+t.status+')').join(', '):'all eligible GPUs';
+   ask('No fallback GPU available · HTTP '+status,
+     'Google Colab could not allocate any GPU in the Auto fallback list ('+attempts+'). Capacity varies even when you have compute units left.\n\n'+
+     'Retry Auto in a moment, switch to CPU, or open Colab to check active sessions and terms.',
+     [['Back'],['Open Colab',()=>api.send('open_colab',{})],['Choose CPU',()=>selectGpu('CPU')],['Retry Auto',()=>$('start').click(),'primary']]);
+   return;
+ }
+ const unavailable=state?.unavailable||{};
+ const pool=Array.isArray(gpuEligibility?.eligible)&&gpuEligibility.eligible.length
+   ?gpuEligibility.eligible.map(canonicalGpu)
+   :['L4','T4','A100'];
+ const alternatives=[...new Set(pool)]
+   .filter(name=>name!==gpu&&name!=='CPU')
+   .sort((a,b)=>Number(Boolean(unavailable[a]))-Number(Boolean(unavailable[b])))
+   .slice(0,2);
  ask('Runtime '+gpu+' unavailable · HTTP '+status,
    'Google Colab could not allocate this runtime. Capacity varies even when you have compute units left. Your selection is saved.\n\n'+
-   'Wait and retry to keep the same hardware, or choose another GPU and click Start. Large models may need more memory.\n\n'+
+   'Use Auto to try eligible GPUs automatically, choose another GPU, or retry later.\n\n'+
    'First time? Open Colab with the same Google account, review any terms presented, then return here.',
    [['Back'],['Open Colab',()=>api.send('open_colab',{})],
+    ['Try Auto',()=>selectGpu('AUTO',true)],
     ...alternatives.map(name=>['Choose '+name,()=>selectGpu(name)]),
     ['Retry '+gpu,()=>$('start').click(),'primary']]);
 }
@@ -331,6 +399,7 @@ function render(s){
  $('mode').value=s.mode;$('stop').hidden=!s.remote;
  $('modelName').textContent=s.ready?s.model:'Choose a model';
  $('subtitle').textContent=s.project+'  ·  '+(s.ready?s.model:'Choose a model to get started');
+ renderGpuStatus();
  historyList();
  if(changed||busy==='new')$('prompt').value='';
  if(busy==='search')return;

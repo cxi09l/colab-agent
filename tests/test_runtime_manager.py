@@ -13,8 +13,18 @@ from conftest import FakeColab, MockLLM
 
 from colab_agent.config import Config
 from colab_agent.runtime import colab_cli
-from colab_agent.runtime.base import ExecResult
-from colab_agent.runtime.colab_cli import ColabCLI, decode, parse_sessions
+from colab_agent.runtime.base import AccountUsage, ExecResult, RuntimeInfo
+from colab_agent.runtime.colab_cli import (
+    AllocationUnavailable,
+    ColabCLI,
+    decode,
+    parse_sessions,
+)
+from colab_agent.runtime.gpu import (
+    GpuAvailabilityTracker,
+    auto_gpu_candidates,
+    canonical_gpu,
+)
 from colab_agent.runtime.manager import RuntimeManager
 from colab_agent.runtime.profiles import bootstrap
 from colab_agent.runtime.scripts.bootstrap_ollama import GATEWAY
@@ -181,3 +191,100 @@ def test_authenticated_gateway(llm: MockLLM) -> None:
         finally:
             server.terminate()
             server.wait(timeout=10)
+
+
+def test_auto_gpu_candidates_and_tracker() -> None:
+    assert canonical_gpu("Tesla T4") == "T4"
+    assert canonical_gpu("NVIDIA A100-SXM4-40GB") == "A100"
+    assert canonical_gpu("NONE") == "CPU"
+    assert auto_gpu_candidates("qwen2.5-coder:7b", eligible_gpus=("G4", "A100", "L4", "T4")) == [
+        "L4",
+        "T4",
+        "A100",
+        "G4",
+    ]
+    assert auto_gpu_candidates("deepseek-r1:70b", eligible_gpus=("G4", "A100", "L4", "T4")) == [
+        "A100",
+        "G4",
+        "L4",
+        "T4",
+    ]
+    assert auto_gpu_candidates("qwen3.6:27b", custom_order=("T4", "L4", "CPU")) == [
+        "T4",
+        "L4",
+        "CPU",
+    ]
+    assert auto_gpu_candidates("qwen2.5-coder:7b", eligible_gpus=()) == ["CPU"]
+
+    tracker = GpuAvailabilityTracker(ttl_s=60.0)
+    tracker.mark_unavailable("L4", 503, now=100.0)
+    tracker.mark_unavailable("T4", 502, now=110.0)
+    ordered = auto_gpu_candidates(
+        "qwen2.5-coder:7b",
+        eligible_gpus=("A100", "L4", "T4"),
+        unavailable=tracker.active_failures(now=120.0),
+    )
+    assert ordered == ["A100", "L4", "T4"]
+    assert tracker.snapshot(now=120.0) == {
+        "L4": {"status": 503, "age_s": 20},
+        "T4": {"status": 502, "age_s": 10},
+    }
+    assert tracker.active_failures(now=200.0) == {}
+
+
+async def test_auto_gpu_fallback_and_reuse(
+    repo: Repository, adapter: FakeColab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = Config()
+    cfg.server.tunnel_key = "offline-test"
+    cfg.colab.gpu = "AUTO"
+    notes: list[str] = []
+    tracker = GpuAvailabilityTracker()
+    monkeypatch.setattr(
+        adapter,
+        "account_usage",
+        AsyncMock(return_value=AccountUsage(balance=100.0, eligible_gpus=("L4", "T4", "A100"))),
+    )
+    requested: list[str] = []
+
+    async def flaky_create(gpu: str) -> RuntimeInfo:
+        requested.append(gpu)
+        if gpu == "L4":
+            raise AllocationUnavailable("L4", 503)
+        adapter.created += 1
+        return RuntimeInfo(str(adapter.created), gpu)
+
+    monkeypatch.setattr(adapter, "create_runtime", flaky_create)
+    manager = RuntimeManager(cfg, repo, adapter, notify=notes.append, tracker=tracker)
+    monkeypatch.setattr(manager, "healthcheck", AsyncMock(return_value=8))
+
+    first = await manager.ensure_ready()
+    assert requested == ["L4", "T4"]
+    assert first.remote_id == "1"
+    assert "L4" in tracker.active_failures() and "T4" not in tracker.active_failures()
+    assert any("L4 unavailable (HTTP 503). Trying T4" in note for note in notes)
+
+    # Reusing in AUTO mode must keep the live runtime without reallocating.
+    second = await manager.ensure_ready()
+    assert second.remote_id == "1" and requested == ["L4", "T4"]
+
+
+async def test_auto_gpu_all_exhausted(
+    repo: Repository, adapter: FakeColab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = Config()
+    cfg.server.tunnel_key = "offline-test"
+    cfg.colab.gpu = "AUTO"
+    cfg.colab.fallback_gpus = ["A100", "L4"]
+    tracker = GpuAvailabilityTracker()
+
+    async def always_unavailable(gpu: str) -> RuntimeInfo:
+        raise AllocationUnavailable(gpu, 503)
+
+    monkeypatch.setattr(adapter, "create_runtime", always_unavailable)
+    manager = RuntimeManager(cfg, repo, adapter, tracker=tracker)
+    with pytest.raises(AllocationUnavailable) as exc:
+        await manager.ensure_ready()
+    assert exc.value.gpu == "AUTO"
+    assert exc.value.tried == (("A100", 503), ("L4", 503))
+    assert set(tracker.active_failures()) == {"A100", "L4"}

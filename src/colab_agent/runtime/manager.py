@@ -7,9 +7,15 @@ import httpx
 
 from ..config import Config
 from ..storage.repository import Repository
-from .base import ColabAdapter, RuntimeState
+from .base import ColabAdapter, RuntimeInfo, RuntimeState
+from .colab_cli import AllocationUnavailable
+from .gpu import HARDWARE_GPUS, GpuAvailabilityTracker, auto_gpu_candidates, canonical_gpu
 from .profiles import bootstrap, health_path
 from .tunnel import parse_ready
+
+
+def _signature(gpu: str, script: str) -> str:
+    return hashlib.sha256((gpu + script).encode()).hexdigest()
 
 
 class RuntimeManager:
@@ -19,11 +25,13 @@ class RuntimeManager:
         repo: Repository,
         adapter: ColabAdapter,
         notify: Callable[[str], None] = print,
+        tracker: GpuAvailabilityTracker | None = None,
     ):
         self.cfg = cfg
         self.repo = repo
         self.adapter = adapter
         self.notify = notify
+        self.tracker = tracker if tracker is not None else GpuAvailabilityTracker()
         self.state: RuntimeState | None = None
 
     async def owns_runtime(self, remote_id: str) -> bool:
@@ -50,6 +58,72 @@ class RuntimeManager:
             return None
         return None
 
+    async def _allocate_one(self, gpu: str) -> RuntimeInfo:
+        # An interrupted allocation can still succeed remotely. Keep its ID so
+        # cancellation can release that machine before returning to the UI.
+        allocation = asyncio.create_task(self.adapter.create_runtime(gpu))
+        try:
+            return await asyncio.shield(allocation)
+        except asyncio.CancelledError:
+            self.notify("Cancelling allocation")
+            vm = await allocation
+            await self.adapter.stop_runtime(vm.remote_id)
+            raise
+
+    async def _allocate_runtime(self) -> tuple[RuntimeInfo, str]:
+        cfg = self.cfg
+        if cfg.colab.gpu != "AUTO":
+            gpu = cfg.colab.gpu
+            self.notify(f"Starting {gpu} · {cfg.server.profile} · {cfg.server.model}")
+            try:
+                vm = await self._allocate_one(gpu)
+            except AllocationUnavailable as exc:
+                self.tracker.mark_unavailable(exc.gpu, exc.status)
+                raise
+            self.tracker.mark_available(gpu)
+            return vm, gpu
+
+        eligible_gpus: tuple[str, ...] | None = None
+        try:
+            usage = await self.adapter.account_usage()
+        except (RuntimeError, ValueError, OSError):
+            usage = None
+        if usage is not None:
+            eligible_gpus = usage.eligible_gpus
+
+        candidates = auto_gpu_candidates(
+            cfg.server.model,
+            eligible_gpus=eligible_gpus,
+            custom_order=cfg.colab.fallback_gpus,
+            unavailable=self.tracker.active_failures(),
+        )
+        tried: list[tuple[str, int]] = []
+        for idx, candidate in enumerate(candidates):
+            self.notify(f"Starting {candidate} · {cfg.server.profile} · {cfg.server.model}")
+            try:
+                vm = await self._allocate_one(candidate)
+            except AllocationUnavailable as exc:
+                self.tracker.mark_unavailable(exc.gpu, exc.status)
+                tried.append((exc.gpu, exc.status))
+                if idx + 1 < len(candidates):
+                    self.notify(
+                        f"{exc.gpu} unavailable (HTTP {exc.status}). Trying {candidates[idx + 1]}…"
+                    )
+                    continue
+                raise AllocationUnavailable("AUTO", exc.status, tried=tuple(tried)) from exc
+            self.tracker.mark_available(candidate)
+            return vm, candidate
+        raise AllocationUnavailable("AUTO", 503)
+
+    def _matches_previous(self, previous_gpu: str, previous_signature: str, script: str) -> bool:
+        requested = self.cfg.colab.gpu
+        if requested != "AUTO":
+            return previous_signature == _signature(requested, script)
+        valid_gpus = {canonical_gpu(previous_gpu), *HARDWARE_GPUS}
+        if self.cfg.colab.fallback_gpus:
+            valid_gpus &= set(self.cfg.colab.fallback_gpus)
+        return any(previous_signature == _signature(gpu, script) for gpu in valid_gpus)
+
     async def ensure_ready(self) -> RuntimeState:
         cfg = self.cfg
         if not cfg.managed:
@@ -63,13 +137,12 @@ class RuntimeManager:
                 "before starting Colab."
             )
         script = bootstrap(cfg)
-        signature = hashlib.sha256((cfg.colab.gpu + script).encode()).hexdigest()
         previous = self.repo.runtime()
         if previous and not await self.owns_runtime(previous.remote_id):
             self.repo.mark(previous.id, "expired")
             self.state = None
             previous = None
-        if previous and previous.signature == signature:
+        if previous and self._matches_previous(previous.gpu, previous.signature, script):
             latency = await self.healthcheck(previous.tunnel_url)
             if latency is not None:
                 self.repo.mark(previous.id, "active")
@@ -86,17 +159,8 @@ class RuntimeManager:
             self.notify("Replacing the previous managed runtime.")
             await self.stop()
         self.state = None
-        self.notify(f"Starting {cfg.colab.gpu} · {cfg.server.profile} · {cfg.server.model}")
-        # An interrupted allocation can still succeed remotely. Keep its ID so
-        # cancellation can release that machine before returning to the UI.
-        allocation = asyncio.create_task(self.adapter.create_runtime(cfg.colab.gpu))
-        try:
-            vm = await asyncio.shield(allocation)
-        except asyncio.CancelledError:
-            self.notify("Cancelling allocation")
-            vm = await allocation
-            await self.adapter.stop_runtime(vm.remote_id)
-            raise
+        vm, chosen_gpu = await self._allocate_runtime()
+        signature = _signature(chosen_gpu, script)
         timeout = cfg.colab.health_timeout_s
         try:
             self.notify("Installing server")

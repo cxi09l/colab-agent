@@ -24,6 +24,13 @@ def test_invalid(workspace: Path) -> None:
         load_config(workspace, endpoint="file:///tmp")
 
 
+def test_gpu_auto_and_fallback(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COLAB_AGENT_COLAB_FALLBACK_GPUS", "a100, l4, t4")
+    cfg = load_config(workspace, gpu="auto")
+    assert cfg.colab.gpu == "AUTO"
+    assert cfg.colab.fallback_gpus == ["A100", "L4", "T4"]
+
+
 def test_separate_user_homes(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     first = init_config()
     key = load_config(workspace).server.tunnel_key

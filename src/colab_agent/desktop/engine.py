@@ -15,6 +15,7 @@ from ..agent.tools.base import Prepared, ToolResult
 from ..config import Agent, Config
 from ..llm.types import ToolCall
 from ..runtime.colab_cli import ColabCLI
+from ..runtime.gpu import GpuAvailabilityTracker
 from ..runtime.manager import RuntimeManager
 from ..storage.exporter import export
 from ..storage.repository import Repository
@@ -109,6 +110,7 @@ class Engine:
         self.repo = repo
         self.ui = ui
         self.source = source
+        self.gpu_tracker = GpuAvailabilityTracker()
         self.manager = self.make_manager(cfg)
         self.agent: AgentLoop | None = None
         self.sid = ""
@@ -118,7 +120,7 @@ class Engine:
     def make_manager(self, cfg: Config) -> RuntimeManager:
         adapter = ColabCLI(cfg.colab)
         adapter.progress = self.ui.notify
-        return RuntimeManager(cfg, self.repo, adapter, self.ui.notify)
+        return RuntimeManager(cfg, self.repo, adapter, self.ui.notify, tracker=self.gpu_tracker)
 
     def snapshot(self) -> None:
         sessions = self.repo.sessions(self.root)
@@ -142,6 +144,8 @@ class Engine:
                 "ready": bool(state),
                 "hardware": state.gpu if state and state.remote_id else "",
                 "remote": machine.gpu if machine else "",
+                "fallbackGpus": list(self.cfg.colab.fallback_gpus),
+                "unavailable": self.gpu_tracker.snapshot(),
                 "local": self.local_models,
                 "sessions": [
                     {"id": s.id, "title": s.title, "date": s.updated_at}

@@ -8,6 +8,7 @@ from rich.text import Text
 from ..agent.loop import AgentLoop
 from ..agent.permissions import Permissions
 from ..config import Agent, Colab, Config, Server
+from ..runtime.gpu import auto_gpu_candidates
 from ..runtime.manager import RuntimeManager
 from ..storage.exporter import export
 from ..storage.repository import Repository
@@ -23,8 +24,8 @@ COMMANDS = {
     "/status": "Show server and DB",
     "/model": "<name> Change model",
     "/profile": "<ollama|llamacpp|custom> Change server",
-    "/gpu": "<T4|L4|A100|CPU> Select hardware",
-    "/gpus": "Show Colab GPU eligibility and balance",
+    "/gpu": "<AUTO|T4|L4|A100|H100|G4|CPU> Select hardware",
+    "/gpus": "Show Colab GPU eligibility, sessions and Auto order",
     "/mode": "<ask|auto-edits|yolo> Permissions",
     "/compact": "Summarize old turns",
     "/restart": "Replace managed VM",
@@ -73,20 +74,45 @@ async def gpus(console: Console, manager: RuntimeManager) -> None:
     usage = await manager.adapter.account_usage()
     if usage is None:
         console.print("Colab GPU eligibility is unavailable for this adapter.")
-        return
-    parts = [f"Balance · {usage.balance:.2f} compute units"]
-    if usage.consumption_rate_hourly is not None:
-        parts.append(f"Rate · {usage.consumption_rate_hourly:.2f}/hr")
-    if usage.assignments_count is not None:
-        parts.append(f"Active assignments · {usage.assignments_count}")
-    console.print(" · ".join(parts))
-    if usage.eligible_gpus is not None:
-        eligible = ", ".join(usage.eligible_gpus) if usage.eligible_gpus else "none"
-        console.print(f"Eligible GPUs · {eligible}")
     else:
-        console.print("Eligible GPUs · unavailable from CLI output")
-    if usage.ineligible_gpus:
-        console.print(f"Ineligible GPUs · {', '.join(usage.ineligible_gpus)}")
+        parts = [f"Balance · {usage.balance:.2f} compute units"]
+        if usage.consumption_rate_hourly is not None:
+            parts.append(f"Rate · {usage.consumption_rate_hourly:.2f}/hr")
+        if usage.assignments_count is not None:
+            parts.append(f"Active assignments · {usage.assignments_count}")
+        console.print(" · ".join(parts))
+        if usage.eligible_gpus is not None:
+            eligible = ", ".join(usage.eligible_gpus) if usage.eligible_gpus else "none"
+            console.print(f"Eligible GPUs · {eligible}")
+        else:
+            console.print("Eligible GPUs · unavailable from CLI output")
+        if usage.ineligible_gpus:
+            console.print(f"Ineligible GPUs · {', '.join(usage.ineligible_gpus)}")
+
+    try:
+        runtimes = await manager.adapter.list_runtimes()
+    except (RuntimeError, ValueError, OSError):
+        runtimes = None
+    if runtimes is not None:
+        if runtimes:
+            active = ", ".join(f"{vm.remote_id} ({vm.gpu})" for vm in runtimes)
+            console.print(f"Active Colab sessions · {active}")
+        else:
+            console.print("Active Colab sessions · none")
+
+    order = auto_gpu_candidates(
+        manager.cfg.server.model,
+        eligible_gpus=usage.eligible_gpus if usage is not None else None,
+        custom_order=manager.cfg.colab.fallback_gpus,
+        unavailable=manager.tracker.active_failures(),
+    )
+    console.print(f"Auto fallback order ({manager.cfg.server.model}) · {' -> '.join(order)}")
+    failures = manager.tracker.snapshot()
+    if failures:
+        recent = ", ".join(
+            f"{gpu} (HTTP {info['status']}, {info['age_s']}s ago)" for gpu, info in failures.items()
+        )
+        console.print(f"Recently unavailable · {recent}", style="yellow")
     console.print(
         "Eligibility reflects your Google Colab account and region; "
         "live capacity is only confirmed when allocating.",

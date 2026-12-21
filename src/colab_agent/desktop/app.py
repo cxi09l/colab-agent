@@ -98,20 +98,40 @@ class Bridge:
                 active.wsl_distro,
             ):
                 raise ValueError("Project-specific Colab settings")
-            usage = await ColabCLI(personal).account_usage()
+            cli = ColabCLI(personal)
+            usage = await cli.account_usage()
+            try:
+                runtimes = await cli.list_runtimes()
+            except (RuntimeError, ValueError, OSError):
+                runtimes = None
         except (RuntimeError, ValueError, OSError):
             # Never display raw CLI errors here: they can contain an OAuth URL.
             self._out.put({"kind": "balance", "units": None})
         else:
             self._out.put({"kind": "balance", "units": usage.balance})
-            if usage.eligible_gpus is not None or usage.ineligible_gpus is not None:
+            if (
+                usage.eligible_gpus is not None
+                or usage.ineligible_gpus is not None
+                or runtimes is not None
+            ):
                 self._out.put(
                     {
                         "kind": "gpuEligibility",
-                        "eligible": list(usage.eligible_gpus or ()),
-                        "ineligible": list(usage.ineligible_gpus or ()),
+                        "eligible": (
+                            list(usage.eligible_gpus) if usage.eligible_gpus is not None else None
+                        ),
+                        "ineligible": (
+                            list(usage.ineligible_gpus)
+                            if usage.ineligible_gpus is not None
+                            else None
+                        ),
                         "rate": usage.consumption_rate_hourly,
                         "assignments": usage.assignments_count,
+                        "sessions": (
+                            [{"id": r.remote_id, "gpu": r.gpu} for r in runtimes]
+                            if runtimes is not None
+                            else None
+                        ),
                     }
                 )
 
@@ -167,7 +187,11 @@ class Bridge:
         except AllocationUnavailable as exc:
             error = True
             message = str(exc)
-            allocation = {"gpu": exc.gpu, "status": exc.status}
+            allocation = {
+                "gpu": exc.gpu,
+                "status": exc.status,
+                "tried": [{"gpu": gpu, "status": code} for gpu, code in exc.tried],
+            }
         except asyncio.CancelledError:
             cancelled = True
             message = "Request cancelled"

@@ -148,7 +148,9 @@ def main(
     ctx: typer.Context,
     profile: Annotated[str | None, typer.Option(help="ollama, llamacpp or custom")] = None,
     model: Annotated[str | None, typer.Option(help="Model ID or GGUF path")] = None,
-    gpu: Annotated[str | None, typer.Option(help="Colab accelerator or CPU")] = None,
+    gpu: Annotated[
+        str | None, typer.Option(help="Colab accelerator (AUTO, T4, L4, A100, H100, G4, CPU)")
+    ] = None,
     endpoint: Annotated[str | None, typer.Option(help="OpenAI-compatible base URL")] = None,
     no_colab: Annotated[bool | None, typer.Option("--no-colab", help="Use a local server")] = None,
     mode: Annotated[str | None, typer.Option(help="ask, auto-edits or yolo")] = None,

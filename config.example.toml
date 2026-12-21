@@ -4,6 +4,7 @@ endpoint = ""
 [colab]
 adapter = "colab-cli"
 gpu = "T4"
+fallback_gpus = []
 keep_alive_on_exit = true
 health_timeout_s = 180
 wsl_distro = ""

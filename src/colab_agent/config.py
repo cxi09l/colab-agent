@@ -14,6 +14,8 @@ from .constants import ENV, HOME, NAME
 
 Mode = Literal["ask", "auto-edits", "yolo"]
 Profile = Literal["ollama", "llamacpp", "custom"]
+HardwareGpu = Literal["CPU", "T4", "L4", "A100", "H100", "G4"]
+GpuChoice = Literal["AUTO", "CPU", "T4", "L4", "A100", "H100", "G4"]
 
 
 class Settings(BaseModel):
@@ -22,11 +24,26 @@ class Settings(BaseModel):
 
 class Colab(Settings):
     adapter: Literal["colab-cli"] = "colab-cli"
-    gpu: Literal["CPU", "T4", "L4", "A100", "H100", "G4"] = "T4"
+    gpu: GpuChoice = "T4"
+    fallback_gpus: list[HardwareGpu] = Field(default_factory=list)
     keep_alive_on_exit: bool = True
     health_timeout_s: PositiveInt = 180
     wsl_distro: str = ""
     colab_cli_path: str = Field(default="colab", min_length=1)
+
+    @field_validator("gpu", mode="before")
+    @classmethod
+    def normalize_gpu(cls, value: Any) -> Any:
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("fallback_gpus", mode="before")
+    @classmethod
+    def normalize_fallback_gpus(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return [item.strip().upper() for item in value.split(",") if item.strip()]
+        if isinstance(value, list):
+            return [item.strip().upper() if isinstance(item, str) else item for item in value]
+        return value
 
 
 class Server(Settings):

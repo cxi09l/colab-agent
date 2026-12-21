@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from colab_agent.cli import app
 from colab_agent.config import load_config
-from colab_agent.runtime.base import AccountUsage, AvailabilityStatus
+from colab_agent.runtime.base import AccountUsage, AvailabilityStatus, RuntimeInfo
 from colab_agent.runtime.colab_cli import ColabCLI
 from colab_agent.storage.db import connect
 from colab_agent.storage.repository import Repository
@@ -37,6 +37,11 @@ def test_commands(monkeypatch: pytest.MonkeyPatch) -> None:
             )
         ),
     )
+    monkeypatch.setattr(
+        ColabCLI,
+        "list_runtimes",
+        AsyncMock(return_value=[RuntimeInfo("ca-1", "L4")]),
+    )
     for args in [
         ["--help"],
         ["doctor"],
@@ -50,6 +55,7 @@ def test_commands(monkeypatch: pytest.MonkeyPatch) -> None:
         assert result.exit_code == 0, (result.exception, result.output)
     gpus_out = runner.invoke(app, ["gpus"]).output
     assert "L4, T4" in gpus_out and "H100" in gpus_out
+    assert "ca-1 (L4)" in gpus_out and "Auto fallback order" in gpus_out
     assert runner.invoke(app, ["init"]).exit_code != 0
     assert runner.invoke(app, ["--mode", "invalid", "status"]).exit_code == 2
 

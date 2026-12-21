@@ -20,14 +20,28 @@ WSL = (
 
 
 class AllocationUnavailable(RuntimeError):
-    def __init__(self, gpu: str, status: int):
+    def __init__(
+        self,
+        gpu: str,
+        status: int,
+        tried: tuple[tuple[str, int], ...] = (),
+    ):
         self.gpu = gpu
         self.status = status
-        super().__init__(
-            f"Colab could not allocate a {gpu} runtime (HTTP {status}). "
-            "Try again later or select a different accelerator. "
-            "For first-time access, review the terms at https://colab.research.google.com/."
-        )
+        self.tried = tried or ((gpu, status),)
+        if gpu == "AUTO" and tried:
+            attempts = ", ".join(f"{name} (HTTP {code})" for name, code in tried)
+            message = (
+                f"Colab could not allocate any fallback GPU ({attempts}). "
+                "Try again later, choose CPU, or check your Colab sessions."
+            )
+        else:
+            message = (
+                f"Colab could not allocate a {gpu} runtime (HTTP {status}). "
+                "Try again later or select a different accelerator. "
+                "For first-time access, review the terms at https://colab.research.google.com/."
+            )
+        super().__init__(message)
 
 
 def decode(data: bytes) -> str:
