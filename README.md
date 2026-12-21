@@ -9,7 +9,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/license-MIT-3a9279)](LICENSE)
 
-[Get started](#get-started) · [Connect Colab](#connect-colab) · [User guide](docs/guide.md) · [Report a bug](https://github.com/lioxiow/colab-agent/issues/new/choose)
+[Download 0.1](https://github.com/lioxiow/colab-agent/releases/tag/v0.1) · [Get started](#get-started) · [Connect Colab](#connect-colab) · [User guide](docs/guide.md) · [Report a bug](https://github.com/lioxiow/colab-agent/issues/new/choose)
 
 ![Illustrated desktop preview showing a project, a proposed Python fix and Colab controls](docs/preview.svg)
 
@@ -21,7 +21,16 @@ Colab Agent is a desktop app and terminal assistant for coding with Ollama. Ask 
 
 ## Get started
 
-Install [Python 3.11 or later](https://www.python.org/downloads/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). From a terminal, run
+Install [Python 3.11 or later](https://www.python.org/downloads/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). To install the published desktop version without cloning the repository, run
+
+```sh
+uv tool install "colab-agent[desktop] @ https://github.com/lioxiow/colab-agent/releases/download/v0.1/colab_agent-0.1-py3-none-any.whl"
+colab-agent init
+colab-agent doctor
+```
+
+<details>
+<summary>Install from a source checkout</summary>
 
 ```sh
 git clone https://github.com/lioxiow/colab-agent.git
@@ -31,7 +40,11 @@ colab-agent init
 colab-agent doctor
 ```
 
-Run `colab-agent init` once. It creates a private configuration and a random tunnel key in your home directory. It leaves an existing configuration untouched. Windows uses Edge WebView2. For Linux and macOS, check the [pywebview requirements](https://pywebview.flowrl.com/guide/installation.html). For the terminal alone, use `uv tool install .`.
+</details>
+
+If your terminal cannot find `colab-agent`, run `uv tool update-shell` and open a fresh terminal. Run `colab-agent init` once. It creates a private configuration and a random tunnel key in your home directory. It leaves an existing configuration untouched.
+
+Windows uses Edge WebView2. For Linux and macOS, check the [pywebview requirements](https://pywebview.flowrl.com/guide/installation.html). For the terminal alone, use `uv tool install .` from the source checkout.
 
 ### Try a local model
 
@@ -86,4 +99,4 @@ Read the [user guide](docs/guide.md) for configuration, shortcuts and troublesho
 
 **Project collaborator** · [@magellanrope-ui](https://github.com/magellanrope-ui)
 
-[Contributions](CONTRIBUTING.md) and reproducible bug reports are welcome. See the [release notes](CHANGELOG.md) and [MIT license](LICENSE).
+[Contributions](CONTRIBUTING.md) and reproducible bug reports are welcome. Read the [code of conduct](CODE_OF_CONDUCT.md), [release notes](CHANGELOG.md) and [MIT license](LICENSE).
