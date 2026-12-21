@@ -10,8 +10,8 @@
 <body>
 <aside>
  <header><span class="logo" data-icon="logo"></span>Colab Agent<button id="collapse" class="icon" title="Hide sidebar" data-icon="panel"></button></header>
- <button id="new" class="nav" data-icon="new">New chat</button>
- <label class="search" data-icon="search"><input id="query" placeholder="Search" aria-label="Search chats"></label>
+ <button id="new" class="nav" aria-keyshortcuts="Control+N Meta+N" data-icon="new">New chat</button>
+ <label class="search" data-icon="search"><input id="query" placeholder="Search" aria-label="Search chats" aria-keyshortcuts="Control+K Meta+K"></label>
  <h4>PROJECT</h4>
  <button class="nav" id="workspace" data-icon="folder"><span id="project">Open folder</span><span class="end" data-icon="down"></span></button>
  <h4>CHATS</h4>
@@ -30,20 +30,20 @@
    <span data-icon="refresh"></span>
   </button>
   <button id="runtime" title="Change model or GPU"><i></i><span id="hardware">Disconnected</span><span data-icon="down"></span></button>
-  <button id="extra" class="icon" title="Options" data-icon="more"></button>
+  <button id="extra" class="icon" title="Options" aria-controls="menu" aria-expanded="false" data-icon="more"></button>
   <div id="menu" hidden>
    <button id="compact" data-icon="stack">Summarize chat</button>
    <button id="md" data-icon="download">Export as Markdown</button>
    <button id="json" data-icon="download">Export as JSON</button>
   </div>
  </div>
- <div id="scroll"><div id="messages" class="column"></div></div>
- <section id="welcome" class="column">
+ <div id="scroll" inert><div id="messages" class="column"></div></div>
+ <section id="welcome" class="column" inert>
   <div data-icon="logo" class="biglogo"></div>
   <h1>What are we working on?</h1>
   <p id="subtitle"></p>
  </section>
- <div id="bottom" class="column">
+ <div id="bottom" class="column" inert>
   <div id="composer">
    <textarea rows="2" placeholder="Ask Colab Agent anything…" id="prompt" aria-label="Your message"></textarea>
    <div class="line">
@@ -54,10 +54,10 @@
   </div>
   <div id="hint">Enter to send · Shift + Enter for a new line · @file to attach its contents</div>
  </div>
- <section id="setup">
+ <section id="setup" aria-labelledby="setup-title">
   <div class="form">
    <div class="eyebrow"><span class="logo" data-icon="logo"></span> COLAB AGENT</div>
-   <h1>Choose your model</h1>
+   <h1 id="setup-title" tabindex="-1">Choose your model</h1>
    <p>You can switch models and GPUs during a chat.</p>
    <div class="choices">
     <button id="local" data-icon="computer"><span>This computer<small>Local Ollama</small></span><i></i></button>
@@ -86,6 +86,6 @@
   <progress id="progress" max="100"></progress>
  </div>
 </main>
-<dialog id="modal"><h2></h2><p></p><pre hidden></pre><input placeholder="Reason for declining (optional)" hidden><div class="line actions"></div></dialog>
+<dialog id="modal" aria-labelledby="modal-title" aria-describedby="modal-description"><h2 id="modal-title"></h2><p id="modal-description"></p><pre hidden></pre><input aria-label="Reason for declining (optional)" placeholder="Reason for declining (optional)" hidden><div class="line actions"></div></dialog>
 <script>/*script*/</script>
 </body></html>
