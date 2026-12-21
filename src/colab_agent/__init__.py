@@ -1,0 +1,1 @@
+"""Terminal coding assistant package."""

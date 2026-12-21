@@ -1,0 +1,35 @@
+no_colab = false
+endpoint = ""
+
+[colab]
+adapter = "colab-cli"
+gpu = "T4"
+keep_alive_on_exit = true
+health_timeout_s = 180
+wsl_distro = ""
+colab_cli_path = "colab"
+
+[server]
+profile = "ollama"
+model = "qwen2.5-coder:7b"
+port = 11434
+context_window = 32768
+custom_script = ""
+custom_command = ""
+custom_health_path = "/health"
+api_key = "colab-local"
+tunnel_key = ""
+tunnel = "trycloudflare"
+
+[agent]
+approval_mode = "ask"
+max_steps = 25
+max_output_chars = 16000
+shell_timeout_s = 60
+colab_exec_timeout_s = 180
+temperature = 0.2
+compact_threshold = 0.8
+
+[storage]
+db_path = "~/.colab-agent/state.db"
+export_dir = "~/.colab-agent/exports"

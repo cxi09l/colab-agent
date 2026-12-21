@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="552" viewBox="0 0 1160 552" role="img" aria-labelledby="title desc">
+  <title id="title">Colab Agent desktop preview</title>
+  <desc id="desc">An illustrative chat reviews a Python fix in a local project while the model runs on a Colab T4.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#4f427e"/><stop offset=".45" stop-color="#282847"/><stop offset="1" stop-color="#16423e"/>
+    </linearGradient>
+    <g id="mark" fill="none" stroke="#bca9ff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M0 6 12 0l12 6-12 6ZM0 12l12 6 12-6M0 18l12 6 12-6"/>
+    </g>
+  </defs>
+  <rect width="1160" height="552" fill="url(#background)" rx="24"/>
+  <rect x="34" y="34" width="1092" height="484" rx="16" fill="#191a1d" stroke="#ffffff" stroke-opacity=".16"/>
+  <path d="M50 35H291V517H50Q35 517 35 502V50Q35 35 50 35" fill="#131417"/>
+  <g font-family="Segoe UI,Arial,sans-serif" fill="#f3f3f6" font-size="16">
+    <use href="#mark" x="59" y="59"/>
+    <text x="96" y="78" font-weight="600" font-size="19">Colab Agent</text>
+    <path d="M60 121h17m-8.5-8.5v17" stroke="#dadbe1" stroke-width="2" stroke-linecap="round"/>
+    <text x="94" y="127">New chat</text>
+    <g font-size="12" font-weight="600" fill="#9c9eac" letter-spacing="1.5">
+      <text x="60" y="185">PROJECT</text><text x="60" y="275">CHATS</text>
+    </g>
+    <path d="M61 207h8l4 4h11v14H61Z" fill="none" stroke="#bca9ff" stroke-width="1.6"/>
+    <text x="96" y="223">weather-kit</text>
+    <rect x="48" y="291" width="229" height="38" rx="9" fill="#2a2b31"/>
+    <text x="61" y="316">Fix empty inputs</text>
+    <text x="61" y="357" fill="#b9bbc7">Review the data pipeline</text>
+    <text x="61" y="456" fill="#ffa39f">Stop Colab</text>
+    <text x="61" y="491">Model and compute</text>
+    <path d="M291 97h834" stroke="#303137"/>
+    <text x="322" y="73" font-weight="600">Fix empty inputs</text>
+    <text x="853" y="73" fill="#bca9ff">100.00 units</text>
+    <rect x="968" y="51" width="128" height="32" fill="#23242a" stroke="#393a42" rx="16"/>
+    <circle cx="986" cy="67" r="4" fill="#68ddae"/>
+    <text x="1000" y="72" font-size="14">Tesla T4</text>
+    <path d="m1071 65 5 5 5-5" fill="none" stroke="#c9cbd3"/>
+    <rect x="616" y="128" width="422" height="46" rx="19" fill="#303137"/>
+    <text x="638" y="157">Why does mean([]) fail? Show me a small fix.</text>
+    <use href="#mark" x="366" y="202"/>
+    <text x="408" y="221">An empty list makes the divisor zero. Return None before dividing.</text>
+    <rect x="407" y="242" width="628" height="118" rx="11" fill="#131417" stroke="#323337"/>
+    <text x="426" y="266" fill="#b9bbc7" font-size="14">src/stats.py</text>
+    <rect x="408" y="278" width="626" height="48" fill="#18332b"/>
+    <g font-family="Consolas,monospace" xml:space="preserve" font-size="15">
+      <text x="425" y="296" fill="#86e4b7">+    if not values:</text>
+      <text x="425" y="318" fill="#86e4b7">+        return None</text>
+      <text x="425" y="346">     return sum(values) / len(values)</text>
+    </g>
+    <rect x="366" y="395" width="672" height="94" rx="20" fill="#222327" stroke="#41424a"/>
+    <text x="388" y="429" fill="#adaebc">Ask Colab Agent anything…</text>
+    <text x="388" y="469" fill="#cdcdda" font-size="14">qwen2.5-coder:7b　⌄　　 Ask　⌄</text>
+    <circle cx="1003" cy="458" r="18" fill="#efeff3"/>
+    <path d="M1003 467v-17m-7 7 7-7 7 7" fill="none" stroke="#191a1d" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</svg>

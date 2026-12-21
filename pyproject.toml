@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "colab-agent"
+version = "0.1"
+description = "Desktop and terminal coding assistant for local Ollama and your own Google Colab runtime"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "typer>=0.12", "rich>=13.9", "prompt-toolkit>=3.0", "httpx>=0.27",
+  "pydantic>=2.9", "tomli-w>=1.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/lioxiow/colab-agent"
+Issues = "https://github.com/lioxiow/colab-agent/issues"
+Changelog = "https://github.com/lioxiow/colab-agent/blob/main/CHANGELOG.md"
+
+[project.scripts]
+colab-agent = "colab_agent.cli:app"
+
+[project.gui-scripts]
+colab-agent-desktop = "colab_agent.desktop.app:main"
+
+[project.optional-dependencies]
+desktop = ["pywebview>=6.0,<7"]
+dev = ["ruff>=0.9", "mypy>=1.14", "pytest>=8.3", "pytest-asyncio>=0.24"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/colab_agent"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+extend-exclude = [".venv*"]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true

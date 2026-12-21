@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Colab Agent</title>
+<style>/*style*/</style>
+</head>
+<body>
+<aside>
+ <header><span class="logo" data-icon="logo"></span>Colab Agent<button id="collapse" class="icon" title="Hide sidebar" data-icon="panel"></button></header>
+ <button id="new" class="nav" data-icon="new">New chat</button>
+ <label class="search" data-icon="search"><input id="query" placeholder="Search" aria-label="Search chats"></label>
+ <h4>PROJECT</h4>
+ <button class="nav" id="workspace" data-icon="folder"><span id="project">Open folder</span><span class="end" data-icon="down"></span></button>
+ <h4>CHATS</h4>
+ <div id="history"></div>
+ <div class="foot">
+  <button id="stop" class="nav danger" hidden data-icon="power">Stop Colab</button>
+  <button id="settings" class="nav" data-icon="sliders">Model and compute</button>
+ </div>
+</aside>
+<main>
+ <div id="top">
+  <button id="expand" class="icon" data-icon="panel" title="Show sidebar" hidden></button>
+  <span id="title">New chat</span>
+  <button id="balance" disabled title="Checking Colab balance" data-icon="coins">
+   <span id="units" aria-live="polite">Colab balance…</span>
+   <span data-icon="refresh"></span>
+  </button>
+  <button id="runtime" title="Change model or GPU"><i></i><span id="hardware">Disconnected</span><span data-icon="down"></span></button>
+  <button id="extra" class="icon" title="Options" data-icon="more"></button>
+  <div id="menu" hidden>
+   <button id="compact" data-icon="stack">Summarize chat</button>
+   <button id="md" data-icon="download">Export as Markdown</button>
+   <button id="json" data-icon="download">Export as JSON</button>
+  </div>
+ </div>
+ <div id="scroll"><div id="messages" class="column"></div></div>
+ <section id="welcome" class="column">
+  <div data-icon="logo" class="biglogo"></div>
+  <h1>What are we working on?</h1>
+  <p id="subtitle"></p>
+ </section>
+ <div id="bottom" class="column">
+  <div id="composer">
+   <textarea rows="2" placeholder="Ask Colab Agent anything…" id="prompt" aria-label="Your message"></textarea>
+   <div class="line">
+    <button id="model" data-icon="cube" title="Change model"><span id="modelName">Choose a model</span><span data-icon="down"></span></button>
+    <label id="permissions" data-icon="shield" title="Permissions"><select id="mode" aria-label="Permissions"><option value="ask">Ask</option><option value="auto-edits">Auto-edit</option><option value="yolo">Full access</option></select></label>
+    <button id="send" class="icon" data-icon="up" title="Send (Enter)"></button>
+   </div>
+  </div>
+  <div id="hint">Enter to send · Shift + Enter for a new line · @file to attach its contents</div>
+ </div>
+ <section id="setup">
+  <div class="form">
+   <div class="eyebrow"><span class="logo" data-icon="logo"></span> COLAB AGENT</div>
+   <h1>Choose your model</h1>
+   <p>You can switch models and GPUs during a chat.</p>
+   <div class="choices">
+    <button id="local" data-icon="computer"><span>This computer<small>Local Ollama</small></span><i></i></button>
+    <button id="google" data-icon="cloud"><span>Google Colab<small>Remote runtime</small></span><i></i></button>
+   </div>
+   <div id="accelerator"><label for="gpu">Accelerator</label><select id="gpu">
+   <option value="T4">NVIDIA Tesla T4</option><option value="L4">NVIDIA L4</option><option value="A100">NVIDIA A100</option><option value="H100">NVIDIA H100</option><option value="G4">G4</option><option value="CPU">CPU only</option>
+   </select></div>
+   <div class="model-row"><label for="catalog">Model</label><button id="hub">Paste a Hugging Face link</button></div>
+   <select id="catalog"></select>
+   <small id="modelHint" aria-live="polite" hidden></small>
+   <div id="custom" hidden><label for="address">Hugging Face URL or Ollama model name</label>
+   <input id="address" placeholder="https://huggingface.co/owner/model-GGUF" autocomplete="off" spellcheck="false">
+   <small>Enter a public GGUF repository URL, a .gguf file URL, or a name like qwen2.5-coder:7b.</small></div>
+   <div id="info"></div>
+   <div class="line actions"><button id="back" class="secondary" hidden>Back</button><button id="start" class="primary">Start<span data-icon="arrow"></span></button></div>
+  </div>
+ </section>
+ <div id="notice" role="alert" hidden><span></span><button class="icon" data-icon="x" title="Close"></button></div>
+ <div id="loading" role="status">
+  <div class="line"><span id="step">Opening workspace…</span><span id="timer"></span><button id="cancel" hidden>Cancel</button></div>
+  <progress id="progress" max="100"></progress>
+ </div>
+</main>
+<dialog id="modal"><h2></h2><p></p><pre hidden></pre><input placeholder="Reason for declining (optional)" hidden><div class="line actions"></div></dialog>
+<script>/*script*/</script>
+</body></html>
