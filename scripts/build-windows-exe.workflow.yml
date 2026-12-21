@@ -1,0 +1,67 @@
+name: Build Windows Executable
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - "install.bat"
+      - "install.ps1"
+      - "install.sh"
+      - "pyproject.toml"
+      - "scripts/**"
+      - "src/colab_agent/launcher.py"
+      - "src/colab_agent/desktop/**"
+      - ".github/workflows/build-windows-exe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install desktop and packaging dependencies
+        run: python -m pip install -e ".[desktop,packaging]"
+      - name: Build and verify standalone Windows executable
+        run: python scripts/build_exe.py --name ColabAgent-windows-x64 --check
+      - name: Compute SHA256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Path dist/ColabAgent-windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ColabAgent-windows-x64.exe" | Set-Content -Path dist/ColabAgent-windows-x64.exe.sha256 -Encoding ascii
+      - name: Upload executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ColabAgent-windows-x64
+          path: |
+            dist/ColabAgent-windows-x64.exe
+            dist/ColabAgent-windows-x64.exe.sha256
+
+  publish-release:
+    needs: build-windows
+    if: >-
+      github.event_name == 'release' &&
+      github.repository == 'lioxiow/colab-agent'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built Windows executable
+        uses: actions/download-artifact@v4
+        with:
+          name: ColabAgent-windows-x64
+          path: dist
+      - name: Attach executable to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release upload "${{ github.event.release.tag_name }}"
+          dist/ColabAgent-windows-x64.exe
+          dist/ColabAgent-windows-x64.exe.sha256
+          --clobber
