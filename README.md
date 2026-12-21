@@ -21,6 +21,39 @@ Colab Agent is a desktop app and terminal assistant for coding with Ollama. Ask 
 
 ## Get started
 
+### One-step all-in-one installer
+
+The installer sets up `uv`, provisions Python 3.12 automatically, installs the desktop app and CLI, runs `colab-agent init` and `colab-agent doctor`, and creates a desktop shortcut.
+
+- **Windows (PowerShell):**
+
+  ```powershell
+  irm https://raw.githubusercontent.com/lioxiow/colab-agent/main/install.ps1 | iex
+  ```
+
+  Or download and double-click `install.bat` from the repository root (pass `-WithColab` to `install.ps1` to also install `google-colab-cli` inside WSL2).
+
+- **Linux / macOS:**
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/lioxiow/colab-agent/main/install.sh | sh
+  ```
+
+  From a local checkout, run `./install.sh` (optional flags: `--cli-only`, `--with-colab`, `--no-shortcut`).
+
+- **Standalone Windows `.exe`:**
+
+  A single-file Windows executable bundling the desktop app, CLI and Python runtime can be built locally with:
+
+  ```powershell
+  python -m pip install -e ".[desktop,packaging]"
+  python scripts/build_exe.py --check
+  ```
+
+  A ready-to-enable GitHub Actions workflow template is provided in `scripts/build-windows-exe.workflow.yml` (move it into `.github/workflows/build-windows-exe.yml` to build `ColabAgent-windows-x64.exe` automatically on releases and manual dispatch).
+
+### Manual installation
+
 Install [Python 3.11 or later](https://www.python.org/downloads/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). To install the published desktop version without cloning the repository, run
 
 ```sh
