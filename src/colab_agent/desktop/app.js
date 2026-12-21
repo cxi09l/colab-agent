@@ -28,7 +28,7 @@ function el(tag,text,cls){
  const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;
 }
 let state=null,source='local',busy='init',api,started=Date.now(),percent=null,latest=null,card=null;
-let noticeTimer,finishTimer,closeAfter=false,searchTimer;
+let noticeTimer,finishTimer,closeAfter=false,searchTimer,setupOpener;
 let lastBalance=null,gpuEligibility=null;
 const gpuBaseLabels=new Map([...$('gpu').options].map(o=>[o.value,o.textContent]));
 function canonicalGpu(label){
@@ -163,7 +163,7 @@ setInterval(timer,1000);
 function request(action,data={},label='Updating…'){
  if(busy||!api)return;
  clearTimeout(searchTimer);
- busy=action; started=Date.now();$('notice').hidden=true;$('menu').hidden=true;
+ busy=action; started=Date.now();$('notice').hidden=true;setOptionsMenu(false);
  progress(label); controls();
  api.send(action,data).catch(e=>{busy='';controls();$('loading').hidden=true;notify(String(e),true)});
 }
@@ -252,13 +252,19 @@ function sourceSelect(value){
  renderGpuStatus();
  modelHint();
 }
-function settings(){
+function setSetup(open){
+ $('setup').hidden=!open;
+ for(const id of ['scroll','welcome','bottom'])$(id).inert=open;
+}
+function settings(event){
  if(!state||busy)return;
- $('setup').hidden=false;
+ if($('setup').hidden)setupOpener=event?.currentTarget||document.activeElement;
+ setSetup(true);
  $('back').hidden=!state.ready&&!state.sid;
  $('gpu').value=state.gpu;
  fillCatalog();$('custom').hidden=true;
  sourceSelect(state.source);
+ $('setup-title').focus();
 }
 $('local').onclick=()=>sourceSelect('local');$('google').onclick=()=>sourceSelect('google');
 $('catalog').onchange=()=>{
@@ -274,7 +280,13 @@ $('hub').onclick=()=>{
 };
 $('address').onkeydown=e=>{if(e.key==='Enter')$('start').click()};
 $('settings').onclick=$('model').onclick=$('runtime').onclick=settings;
-$('back').onclick=()=>{$('setup').hidden=true;$('notice').hidden=true};
+$('back').onclick=()=>{
+ setSetup(false);$('notice').hidden=true;
+ const target=setupOpener;
+ setupOpener=null;
+ if(target instanceof HTMLElement&&target!==document.body&&!target.matches(':disabled')&&target.getClientRects().length)target.focus();
+ else $('runtime').focus();
+};
 $('start').onclick=()=>{
  const model=selectedModel(), gpu=$('gpu').value;
  if(!model){notify('Enter a model URL or name.',true);return}
@@ -348,6 +360,9 @@ function ask(title,body,options,tool=null){
  for(const [label,fn,cls] of options){
    const b=el('button',label,cls||'secondary');b.onclick=()=>{modal.close();if(fn)fn(input.value)};row.append(b);
  }
+ // The native modal restores focus on close. Start on the existing cancel/decline
+ // action, never on a confirmation button or in the optional feedback input.
+ row.firstElementChild.autofocus=true;
  modal.oncancel=e=>{e.preventDefault();row.firstChild.click()};
  modal.showModal();
 }
@@ -431,8 +446,32 @@ $('mode').onchange=()=>{
  if(mode==='yolo')ask('Allow all actions?','Commands and edits will run without confirmation, even outside the workspace.',[['Cancel',()=>$('mode').value=state.mode],['Allow',()=>request('mode',{mode}),'primary']]);
  else request('mode',{mode});
 };
-$('extra').onclick=()=>$('menu').hidden=!$('menu').hidden;
-document.addEventListener('click',e=>{if(!e.target.closest('#extra'))$('menu').hidden=true});
+function setOptionsMenu(open){
+ $('menu').hidden=!open;
+ $('extra').setAttribute('aria-expanded',String(open));
+}
+$('extra').onclick=()=>setOptionsMenu($('menu').hidden);
+document.addEventListener('click',e=>{if(!e.target.closest('#extra'))setOptionsMenu(false)});
+document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.isComposing||$('modal').open)return;
+ if(e.key==='Escape'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
+   if(!$('menu').hidden){
+     e.preventDefault();setOptionsMenu(false);$('extra').focus();
+   }else if(!$('setup').hidden&&!$('back').hidden&&!$('back').disabled){
+     e.preventDefault();$('back').click();
+   }
+   return;
+ }
+ if(busy||!$('setup').hidden||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;
+ const key=e.key.toLowerCase();
+ if(key!=='k'&&key!=='n')return;
+ e.preventDefault();
+ if(e.repeat)return;
+ if(key==='k'){
+   if(!$('expand').hidden)$('expand').click();
+   $('query').focus();
+ }else $('new').click();
+});
 $('md').onclick=$('json').onclick=e=>request('export',{format:e.currentTarget.id},'Exporting chat');
 $('compact').onclick=()=>request('compact',{},'Summarizing chat');
 $('cancel').onclick=()=>{$('cancel').hidden=true;api.send('cancel',{});progress('Cancelling…')};
@@ -467,7 +506,7 @@ function eventReceived(e){
      finishTimer=setTimeout(()=>$('loading').hidden=true,500);
      if(e.action==='init'||e.action==='stop'||(e.action==='new'&&!state.ready))settings();
      if(['configure','resume','new'].includes(e.action)&&(state.ready||state.sid)&&!e.cancelled){
-       $('setup').hidden=true;bottom();$('prompt').focus();
+       setSetup(false);setupOpener=null;bottom();$('prompt').focus();
      }
      if(e.action==='chat')$('prompt').focus();
      if(e.action==='search')$('query').focus();
